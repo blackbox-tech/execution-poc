@@ -108,7 +108,7 @@ the EMS service can recognise it as a duplicate.
 A request from a tactic service carries the `parentOrderId` of the parent order it belongs to.
 The EMS service doesn't use it: it copies it into the keys of the order's `OrderStatus` and
 `Match`es, so a tactic service can find all of a parent order's child orders and fills, for
-example after a restart. Orders sent directly by a client, not by a tactic, use `none`.
+example after a restart. Orders sent directly by a client, not by a tactic service, use `none`.
 
 Prices and sizes are exact decimals (BSON `Decimal128`, Java `BigDecimal`), not floating-point
 numbers. A price such as 0.1 is sent exactly as written, so there is no ambiguous rounding to the
@@ -191,18 +191,19 @@ measured accurately.
 
 ## 2. The tactic interface
 
-A tactic is a trading algorithm that works a **parent order**. A client tells a tactic service
-where it wants a position to go: for example, from 0 to 100 by 17:00, with at most 5 open at once.
-The tactic service then sends as many child orders to an EMS service as it needs to get there. It
-tracks the resulting position from the fills.
+A **tactic** is a trading algorithm, and a **tactic service** runs tactics to fill **parent
+orders**. Each parent order, identified by its `parentOrderId`, has a **trade plan** from the
+client, saying where its position should go: for example, from 0 to 100 by 17:00, with at most 5
+open at once. The tactic service then sends as many child orders to an EMS service as it needs to
+get there. It tracks the parent order's resulting position from the fills.
 
 Like EMS services, several tactic services can run side by side, each handling its own part of
 the key space. Tactic services are stateless too: every parent order and its position live in NATS
 (see [Stateless services](#stateless-services-the-state-lives-in-nats)).
 
-Each parent order, identified by its `parentOrderId`, has its own position, managed by the tactic
-working it. Because positions are tracked per parent order, several tactics can trade in the same
-account at the same time.
+Each parent order has its own position, managed by the tactic service working it. Because
+positions are tracked per parent order, several parent orders can trade in the same account at the
+same time.
 
 ```
 Client ──Update──► Tactic service ──Send/Replace/Cancel──► EMS service ──► exchange
@@ -220,25 +221,24 @@ Key: `{gateway}.{account}.{symbol}.update.{parentOrderId}`
 - the trading windows for new orders and cancels,
 - the EMS order flags to pass on to the child orders.
 
-A new `Update` for the same key replaces the previous one. A `maxOpenSize` of zero deletes the
-tactic, and then `beginPos` and `endPos` don't need to be sent.
+A new `Update` for the same key replaces the previous one. A `maxOpenSize` of zero cancels the
+parent order, and then `beginPos` and `endPos` don't need to be sent.
 
 ### Where the position starts
 
-- **A new tactic.** If no tactic exists yet when the first `Update` is sent, its `beginPos` is the
-  tactic's initial position.
-- **An existing tactic.** The tactic service already knows the tactic's last position, from its
-  latest `Status` in `tactic-responses`, even after a restart. A later `Update` must be consistent
-  with that position. If the update's trade plan, from `beginPos` to `endPos`, no longer contains
-  the current position, the tactic stops executing, for safety:
+- **A new parent order.** If no parent order exists yet for the `parentOrderId` when the first
+  `Update` is sent, its `beginPos` sets the parent order's `currentPos`.
+- **An existing parent order.** An `Update` to an existing parent order does not update the
+  `currentPos`: only fills do. If a `parentOrderId` already exists, a client can get the parent
+  order's last position, from its latest `Status` in `tactic-responses`, even after a restart.
+- Subsequent updates to `beginPos` check that the update is consistent with current position
+  preventing a race condition or a typo from over trading. If the update's trade plan, from
+  `beginPos` to `endPos`, no longer contains the `currentPos`, the tactic service stops trading
+  the parent order:
 
   ```
-  direction = endPos - beginPos
-  stop = (direction > 0 and not (beginPos <= currentPos <= endPos)) or
-         (direction < 0 and not (beginPos >= currentPos >= endPos))
+  stop_trading = (currentPos - beginPos) * (endPos - currentPos) < 0
   ```
-
-  This stops a stale or mistaken update from trading the position a second time.
 
 ### How the tactic trades: the two windows
 
@@ -298,12 +298,22 @@ tactic execution:
 
 Key: `{gateway}.{account}.{symbol}.status.{parentOrderId}`
 
-`Status` is the current state of a tactic: its settings, `currentPos` and the time of its last
+`Status` is the current state of a parent order: its settings, `currentPos` and the time of its last
 fill. Each new `Status` overwrites the previous one, so a client reads it as a snapshot rather than
 as a stream of events.
 
+### Positions
+
 Child orders are linked to their parent order by the `parentOrderId` in the EMS keys. Tactic
-services, not EMS services, own positions.
+services, not EMS services, manage the positions of parent orders. However, a client can set the
+initial position when they create a new parent order in order to sync with their portfolio if
+they wish.
+
+In addition to submitting parent orders by GUIs, the typical use case of a tactic service is for
+a portfolio optimizer to periodically generate a trade plan that is sent to the tactic service.
+The parent order is designed to be adjusted as the tactic service executes it, safely "moving the
+goal posts" as it trades according to the changing needs of the client's model because the
+current position will always lie between beginPos and endPos.
 
 ## 3. NATS
 
@@ -389,7 +399,7 @@ And on the tactic buckets:
 | Query | Bucket | Filter |
 |---|---|---|
 | All current parent orders for an account | `tactic-requests` | `test_gateway.test_account.>` |
-| Status of all tactics for an account | `tactic-responses` | `test_gateway.test_account.>` |
+| Status of all parent orders for an account | `tactic-responses` | `test_gateway.test_account.>` |
 | One parent order across all symbols | `tactic-responses` | `test_gateway.test_account.*.*.{parentOrderId}` |
 
 A **watch** on a filter first delivers the current value of every matching key, then signals that
@@ -414,8 +424,8 @@ A Python GUI is just another client of the same buckets. It uses `nats-py` for N
 - **Open orders.** A watch on the account's `ems-responses` keeps the open-order set, as described
   above.
 - **Trade history.** A watch on `*.match.>` lists the recent trades, newest last.
-- **Tactic dashboard.** A watch on `tactic-responses` shows each tactic's `currentPos` against its
-  target.
+- **Tactic dashboard.** A watch on `tactic-responses` shows each parent order's `currentPos` against
+  its target.
 
 Streamlit reruns the script on every interaction. Hold the NATS connection and the watch-built
 state in a long-lived object (`st.cache_resource`), and refresh the page on a timer, rather than
@@ -456,12 +466,13 @@ restarts (step 3).
 
 ### Restarting a tactic service safely
 
-1. Replay `tactic-requests`. The latest `Update` of each tactic is its current parent order.
-2. Replay `tactic-responses`. The latest `Status` of each tactic gives its last known position.
+1. Replay `tactic-requests`. The latest `Update` of each parent order is its current trade plan.
+2. Replay `tactic-responses`. The latest `Status` of each parent order gives its last known
+   position.
 3. For each parent order, query `ems-responses` for `*.orderStatus.{parentOrderId}.>` and
    `*.match.{parentOrderId}.>`. This gives its open child orders and any fills since the last
    `Status`, so the position is brought up to date.
-4. Write a fresh `Status` for each tactic and carry on trading.
+4. Write a fresh `Status` for each parent order and carry on trading.
 
 ### Restarting a client
 
@@ -470,7 +481,7 @@ A client keeps no state of its own that it can't rebuild.
 - On start, it watches its account's keys in `ems-responses`, or in `tactic-responses` for a
   tactic client.
 - The initial values give it the current open orders, the fills, the gateway status, and the status
-  of each tactic.
+  of each parent order.
 - The same watch then carries on with live updates.
 - A request the client sent just before it stopped is still in the requests bucket. Its responses
   arrive whether or not the client is running.

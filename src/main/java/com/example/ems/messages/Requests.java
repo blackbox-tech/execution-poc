@@ -52,7 +52,7 @@ public final class Requests {
             String gateway,
             String account,
             String symbol,
-            String parentOrderId,  // optional parent order id of the tactic or null ("none" in the key)
+            String parentOrderId,  // optional parent order id or null ("none" in the key)
             String orderId,
             BigDecimal price,  // null for market orders
             BigDecimal size,  // signed: positive is a bid, negative is an ask
@@ -98,7 +98,7 @@ public final class Requests {
             String gateway,
             String account,
             String symbol,
-            String parentOrderId,  // optional parent order id of the tactic or null ("none" in the key)
+            String parentOrderId,  // optional parent order id or null ("none" in the key)
             String newId,
             String oldId,
             BigDecimal price,
@@ -139,7 +139,7 @@ public final class Requests {
             String gateway,
             String account,
             String symbol,
-            String parentOrderId,  // optional parent order id of the tactic or null ("none" in the key)
+            String parentOrderId,  // optional parent order id or null ("none" in the key)
             String orderId) implements Request {
 
         @Override

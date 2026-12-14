@@ -47,13 +47,11 @@ public final class Responses {
         INVALID_GATEWAY,
         INVALID_ACCOUNT,
         INVALID_SYMBOL,
-        INVALID_TACTIC,
         INVALID_ID,
         INVALID_SIDE,
         INVALID_PRICE,
         INVALID_SIZE,
         INVALID_TIF,
-        INVALID_TIME,
         INVALID_REQUEST,
         UNABLE_TRY_AGAIN,
         INTERNAL_EXCHANGE_ERROR,
@@ -86,7 +84,7 @@ public final class Responses {
             String gateway,
             String account,
             String symbol,
-            String parentOrderId,  // optional parent order id of the tactic or null ("none" in the key)
+            String parentOrderId,  // optional parent order id or null ("none" in the key)
             String orderId,
             Instant exchTime,  // exchange timestamp in nanoseconds since epoch if available or null
             String exchId,  // exchange order id if available or null
@@ -161,7 +159,7 @@ public final class Responses {
             String gateway,
             String account,
             String symbol,
-            String parentOrderId,  // optional parent order id of the tactic or null ("none" in the key)
+            String parentOrderId,  // optional parent order id or null ("none" in the key)
             String orderId,
             String tradeId,
             Instant exchTime,  // exchange timestamp in nanoseconds since epoch if available or null

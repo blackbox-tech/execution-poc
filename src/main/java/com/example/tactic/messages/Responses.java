@@ -40,11 +40,11 @@ public final class Responses {
             String symbol,
             String parentOrderId,
             int tacticFlags,         // Requests.TacticFlags
-            BigDecimal maxOpenSize,  // the maximum open order size at any given time (zero == deleted tactic)
+            BigDecimal maxOpenSize,  // the maximum open order size at any given time (zero == cancelled parent order)
             BigDecimal beginPos,     // the starting position or null
             BigDecimal endPos,       // the target position or null
             Instant endTime,         // optional target end time or null
-            BigDecimal currentPos,   // the current position of the tactic
+            BigDecimal currentPos,   // the current position of the parent order
             Instant lastMatch) implements Response {  // optional time of last match or null
 
         @Override

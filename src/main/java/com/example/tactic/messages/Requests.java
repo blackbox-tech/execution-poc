@@ -45,7 +45,7 @@ public final class Requests {
             String symbol,
             String parentOrderId,
             int tacticFlags,         // TacticFlags
-            BigDecimal maxOpenSize,  // the maximum open order size at any given time (zero == delete tactic)
+            BigDecimal maxOpenSize,  // the maximum open order size at any given time (zero == cancel parent order)
             BigDecimal newWin,       // trading window width for new orders in avg spreads
             BigDecimal cancelWin,    // trading window width to cancel orders in avg spreads
             BigDecimal beginPos,     // the starting position of this leg in its size unit or null if maxOpenSize == 0
