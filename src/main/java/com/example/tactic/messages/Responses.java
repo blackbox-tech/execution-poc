@@ -27,9 +27,7 @@ public final class Responses {
     private Responses() {}
 
     public sealed interface Response {
-
         String key();
-
         byte[] serialize();
     }
 

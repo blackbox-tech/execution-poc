@@ -26,9 +26,7 @@ public final class Requests {
     private Requests() {}
 
     public sealed interface Request {
-
         String key();
-
         byte[] serialize();
     }
 
