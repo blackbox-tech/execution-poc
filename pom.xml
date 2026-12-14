@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- Project coordinates: group:artifact:version -->
+    <groupId>com.example</groupId>
+    <artifactId>trade-poc</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+
+    <name>Trade POC</name>
+
+    <properties>
+        <!-- Compile for Java 21 (current LTS baseline) -->
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <jnats.version>2.27.0</jnats.version>
+        <bson.version>5.17.0</bson.version>
+    </properties>
+
+    <dependencies>
+        <!-- NATS client, includes the JetStream and KV APIs -->
+        <dependency>
+            <groupId>io.nats</groupId>
+            <artifactId>jnats</artifactId>
+            <version>${jnats.version}</version>
+        </dependency>
+
+        <!-- BSON encoding/decoding (standalone, without the MongoDB driver) -->
+        <dependency>
+            <groupId>org.mongodb</groupId>
+            <artifactId>bson</artifactId>
+            <version>${bson.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+
+            <!-- Runs programs from source:
+                   mvn exec:java@test_ems_server   -> TestEMSServer
+                   mvn exec:java@test_ems_client   -> TestEMSClient -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>test_ems_server</id>
+                        <configuration>
+                            <mainClass>com.example.poc.testapps.TestEMSServer</mainClass>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>test_ems_client</id>
+                        <configuration>
+                            <mainClass>com.example.poc.testapps.TestEMSClient</mainClass>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
