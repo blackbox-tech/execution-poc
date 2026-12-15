@@ -19,6 +19,7 @@
 
         <jnats.version>2.27.0</jnats.version>
         <bson.version>5.17.0</bson.version>
+        <picocli.version>4.7.7</picocli.version>
     </properties>
 
     <dependencies>
@@ -35,6 +36,13 @@
             <artifactId>bson</artifactId>
             <version>${bson.version}</version>
         </dependency>
+
+        <!-- Command line arguments and help for the tools -->
+        <dependency>
+            <groupId>info.picocli</groupId>
+            <artifactId>picocli</artifactId>
+            <version>${picocli.version}</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -47,7 +55,8 @@
 
             <!-- Runs programs from source:
                    mvn exec:java@test_ems_server   -> TestEMSServer
-                   mvn exec:java@test_ems_client   -> TestEMSClient -->
+                   mvn exec:java@test_ems_client   -> TestEMSClient
+                   mvn exec:java@watch_bson        -> WatchBson -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
@@ -63,6 +72,12 @@
                         <id>test_ems_client</id>
                         <configuration>
                             <mainClass>com.example.poc.testapps.TestEMSClient</mainClass>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>watch_bson</id>
+                        <configuration>
+                            <mainClass>com.example.poc.tools.WatchBson</mainClass>
                         </configuration>
                     </execution>
                 </executions>

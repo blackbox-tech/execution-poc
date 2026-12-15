@@ -51,9 +51,9 @@ public final class Responses {
         INVALID_SIZE,
         INVALID_TIF,
         INVALID_REQUEST,
-        UNABLE_TRY_AGAIN,
         INTERNAL_EXCHANGE_ERROR,
         PERMISSION_DENIED,
+        UNABLE_TRY_AGAIN,
         TIMED_OUT,
         TOO_MANY_REQUESTS,   // quota breached
         REJECTED,            // general reject

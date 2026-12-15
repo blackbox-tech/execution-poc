@@ -338,7 +338,8 @@ writer. The message's `key()` is the KV key and its `serialize()` output is the 
 
 Requests and responses are in separate buckets so that each has one writer. An EMS service can't
 create an order by mistake, because it never writes to `ems-requests`. A client can't fake a fill,
-because it never writes to `ems-responses`.
+because it never writes to `ems-responses`. NATS permissions can enforce this (see
+[Configuring NATS for different use cases](#configuring-nats-for-different-use-cases)).
 
 A KV bucket keeps the latest value of every key. Each order has one status key and each trade has
 its own key, so the bucket holds the current state of every order and every recent fill. Entries
@@ -451,6 +452,40 @@ A view-only dashboard can use NATS credentials that only allow reading the respo
 - **Readers.** Any number of clients, GUIs and tactic services can watch the response buckets at
   the same time.
 
+### Configuring NATS for different use cases
+
+NATS is highly configurable. Storage and replication are set for each bucket, so one deployment can
+mix several of these:
+
+| Use case | Configuration |
+|---|---|
+| Speed over durability | Memory storage. With 3 replicas, a bucket survives the loss of one server, but not of the whole cluster. |
+| Durability over speed | File storage, with 3 or 5 replicas in different availability zones. |
+| Market data | Core NATS, without JetStream. Messages are not stored, so a subscriber that is offline misses them. This suits quotes, where only the latest one matters. |
+| Small or low-cost machines | The server is a single small binary that runs on x86 and ARM, down to small edge devices. |
+| Several regions | Leaf nodes: a local NATS server near each exchange or office, connected to a central cluster. |
+| Access control | TLS, and permissions for each user on the keys they can read and write. |
+| Web GUIs | WebSocket connections, so a browser can connect to NATS directly. |
+
+**Durability.** The services are stateless, so the state of the system is only as safe as the
+buckets. If every copy of a bucket is in memory and the whole cluster stops, that state is lost,
+and open orders have to be recovered from the exchange. With file storage, NATS acknowledges a
+write once most of the replicas have it, but by default it only forces the data to disk every 2
+minutes. Setting `sync_interval: always` forces every write to disk before it is acknowledged,
+which is slower.
+
+**Low-cost cloud servers.** It doesn't take many resources to get started. For example, a NATS
+cluster of three ARM-based AWS `c6g.large` instances (2 vCPUs and 4 GiB physical RAM extended using
+lz4 zram) costs about €160 per month on demand in `eu-central-1` (excluding disks and network
+traffic). These servers host only NATS, not the applications that use it. If lower latency or more
+throughput is needed, the servers can be swapped one at a time for instance types with faster
+networking, such as `C8gn`, or more memory, such as `R8g`, while the cluster keeps running.
+
+**Access control.** Permissions enforce the rule that each bucket has one writer. A KV key is
+written to the NATS subject `$KV.{bucket}.{key}`, so a client that is only allowed to publish to
+`$KV.ems-requests.{gateway}.{account}.>` can send orders for its own account, but can't write to
+another account or to `ems-responses`.
+
 ### Restarting an EMS service safely
 
 Everything an EMS service needs to recover is in the two buckets:
@@ -551,3 +586,15 @@ Run each of the following in its own terminal, from the project folder.
    ```
    mvn -q compile exec:java@test_ems_client
    ```
+
+4. Watch the messages in a bucket. `watch_bson` is a generic tool that prints the keys that match
+   a filter, with their BSON values as JSON: first the current values, then live changes. For
+   example, to watch every order status:
+
+   ```
+   mvn -q compile exec:java@watch_bson -Dexec.args="ems-responses *.*.*.orderStatus.>"
+   ```
+
+   It's generic, so it doesn't know about the message classes. Enums and flags are printed as the
+   numbers sent on the wire. It connects to `nats://localhost:4222`, unless another NATS URL is
+   given with `--url`. Use `--help` to list the arguments.
