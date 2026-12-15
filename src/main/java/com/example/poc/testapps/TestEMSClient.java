@@ -32,8 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>A test EMS client that sends a random order request every {@code INTERVAL} and logs each
  * request it sends and each response it receives. It tracks its open orders from their status
- * (ACK opens an order, and REJECTED, CANCELLED or FILLED ends it), so it can also replace and
- * cancel them.
+ * (ACK opens an order, and REJECTED, CANCELLED, REPLACED or FILLED ends it), so it can also
+ * replace and cancel them.
  *
  * <p>Start {@code test_ems_server} first: it creates the buckets.
  *
@@ -130,7 +130,7 @@ public final class TestEMSClient implements KeyValueWatcher {
             if (response instanceof OrderStatus status) {
                 switch (status.state()) {
                     case ACK -> open.add(status.orderId());
-                    case REJECTED, CANCELLED, FILLED -> open.remove(status.orderId());
+                    case REJECTED, CANCELLED, REPLACED, FILLED -> open.remove(status.orderId());
                     default -> {}
                 }
             }

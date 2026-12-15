@@ -210,14 +210,15 @@ public final class TestEMSServer implements KeyValueWatcher {
         publish(order);
 
         if (replace.size().signum() == 0) {
-            cancelFailed(replace.gateway(), replace.account(), replace.symbol(), replace.parentOrderId(), replace.oldId(), ErrorCode.INVALID_SIZE);
+            requestFailed(OrderState.REPLACE_FAILED, replace.gateway(), replace.account(), replace.symbol(), replace.parentOrderId(), replace.oldId(), ErrorCode.INVALID_SIZE);
             publish(with(order, OrderState.REJECTED, null, ErrorCode.INVALID_SIZE));
         } else if (old != null) {
             open.remove(old.orderId());
-            publish(with(old, OrderState.CANCELLED, now, null));
+            publish(with(old, OrderState.REPLACE_PENDING, old.exchTime(), null));
+            publish(with(old, OrderState.REPLACED, now, null));
             open.put(order.orderId(), publish(with(order, OrderState.ACK, now, null)));
         } else {
-            cancelFailed(replace.gateway(), replace.account(), replace.symbol(), replace.parentOrderId(), replace.oldId(), ErrorCode.ORDER_NOT_FOUND);
+            requestFailed(OrderState.REPLACE_FAILED, replace.gateway(), replace.account(), replace.symbol(), replace.parentOrderId(), replace.oldId(), ErrorCode.ORDER_NOT_FOUND);
             publish(with(order, OrderState.REJECTED, null, ErrorCode.ORDER_NOT_FOUND));
         }
 
@@ -231,22 +232,22 @@ public final class TestEMSServer implements KeyValueWatcher {
             publish(with(live, OrderState.CANCEL_PENDING, live.exchTime(), null));
             publish(with(live, OrderState.CANCELLED, Instant.now(), null));
         } else {
-            cancelFailed(cancel.gateway(), cancel.account(), cancel.symbol(), cancel.parentOrderId(), cancel.orderId(), ErrorCode.ORDER_NOT_FOUND);
+            requestFailed(OrderState.CANCEL_FAILED, cancel.gateway(), cancel.account(), cancel.symbol(), cancel.parentOrderId(), cancel.orderId(), ErrorCode.ORDER_NOT_FOUND);
         }
 
         return;
     }
 
-    // A live order stays live with CANCEL_FAILED. A finished order keeps its final state, so only
-    // an order with no status in the bucket at all is reported, with no price, size or tif.
-    private void cancelFailed(String gateway, String account, String symbol, String parentOrderId, String orderId,
-            ErrorCode error) throws IOException, JetStreamApiException {
+    // A live order stays live with CANCEL_FAILED or REPLACE_FAILED. A finished order keeps its final
+    // state, so only an order with no status in the bucket at all is reported, with no price, size or tif.
+    private void requestFailed(OrderState state, String gateway, String account, String symbol, String parentOrderId,
+            String orderId, ErrorCode error) throws IOException, JetStreamApiException {
         var live = open.get(orderId);
         var unknown = new OrderStatus(1, gateway, account, symbol, parentOrderId, orderId,
-                null, null, OrderState.CANCEL_FAILED, null, null, null, 0, error);
+                null, null, state, null, null, null, 0, error);
 
         if (live != null) {
-            open.put(orderId, publish(with(live, OrderState.CANCEL_FAILED, null, error)));
+            open.put(orderId, publish(with(live, state, null, error)));
         } else if (responses.get(unknown.key()) == null) {
             publish(unknown);
         }

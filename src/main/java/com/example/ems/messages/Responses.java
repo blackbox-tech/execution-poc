@@ -53,22 +53,28 @@ public final class Responses {
         INVALID_REQUEST,
         UNABLE_TRY_AGAIN,
         INTERNAL_EXCHANGE_ERROR,
+        PERMISSION_DENIED,
         TIMED_OUT,
+        TOO_MANY_REQUESTS,   // quota breached
         REJECTED,            // general reject
         ORDER_NOT_FOUND,     // replace or cancel fail
         WOULD_AGGRESS,       // GTX would aggress, state CANCELLED
         NOT_FILLED,          // FOK could not fill completely, state CANCELLED
         ALREADY_REQUESTED,   // cancel or replace pending
+        UNABLE_TO_REPLACE,   // can't replace (modify no longer available for this order)
         REDUCE_ONLY_FAILED,  // reduce only set on an order taking risk
     }
 
     public enum OrderState {
         PENDING,         // received by the EMS, not yet acknowledged by the exchange
         ACK,             // accepted and live on the exchange, possibly partially filled
-        REJECTED,        // final
         CANCEL_PENDING,
-        CANCEL_FAILED,   // cancel or replace failed, the order is still live
+        REPLACE_PENDING,
+        CANCEL_FAILED,   // cancel failed, the order is still live
+        REPLACE_FAILED,  // replace failed, the order is still live
+        REJECTED,        // final, order could not be created on the exchange
         CANCELLED,       // final, cancelled by the client or the exchange (e.g. IOC, FOK, GTX)
+        REPLACED,        // final, replaced by the client
         FILLED,          // final, completely filled
     }
 

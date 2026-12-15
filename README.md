@@ -151,8 +151,8 @@ exchange provides them, and an `ErrorCode` when something failed.
 
 ```
 PENDING ──► ACK ──► FILLED
-   │         ├────► CANCEL_PENDING ──► CANCELLED
-   │         └────► CANCEL_FAILED (still live)
+   │         ├────► CANCEL_PENDING ───► CANCELLED, or CANCEL_FAILED (still live)
+   │         └────► REPLACE_PENDING ──► REPLACED, or REPLACE_FAILED (still live)
    └──► REJECTED
 ```
 
@@ -161,19 +161,26 @@ PENDING ──► ACK ──► FILLED
 | `PENDING` | Received by the EMS service, not yet acknowledged by the exchange |
 | `ACK` | Accepted and live on the exchange, possibly partially filled |
 | `CANCEL_PENDING` | A cancel has been sent to the exchange |
-| `CANCEL_FAILED` | A cancel or replace failed; the order is still live |
-| `REJECTED` | **Final.** The order was refused |
+| `REPLACE_PENDING` | A replace has been sent to the exchange |
+| `CANCEL_FAILED` | A cancel failed; the order is still live |
+| `REPLACE_FAILED` | A replace failed; the order is still live |
+| `REJECTED` | **Final.** The order could not be created on the exchange |
 | `CANCELLED` | **Final.** Cancelled by the client, or by the exchange: an IOC miss, an FOK miss (`NOT_FILLED`) or a GTX that would aggress (`WOULD_AGGRESS`) |
+| `REPLACED` | **Final.** Replaced by the client with a new order |
 | `FILLED` | **Final.** Completely filled |
 
-- **An order is open until it reaches a final state:** `REJECTED`, `CANCELLED` or `FILLED`. A final
-  state is never overwritten.
+- **An order is open until it reaches a final state:** `REJECTED`, `CANCELLED`, `REPLACED` or
+  `FILLED`. A final state is never overwritten.
 - **A cancel that races with a fill** produces no new status. The order's `FILLED` state already
   tells the client that its cancel was too late.
 - **A cancel for an unknown order id** gets `CANCEL_FAILED` with `ORDER_NOT_FOUND`, and no price,
   size or tif.
-- **A `Replace`** either succeeds, with the old order `CANCELLED` and the new one `ACK`, or fails,
-  with the old order `CANCEL_FAILED` and the new one `REJECTED`, leaving the old order live.
+- **A `Replace`** either succeeds, with the old order `REPLACED` and the new one `ACK`, or fails,
+  with the old order `REPLACE_FAILED` and the new one `REJECTED`, leaving the old order live.
+- **A pending replace carries less risk than a pending cancel**, which is why they are separate
+  states. While a replace is pending, only one of the old and new orders can be live, so they
+  can't both fill. If a client instead sends a cancel and a separate new order, the cancel can
+  fail or arrive too late, and both orders can fill.
 
 Every new order request has its own unique, client-generated order id: each `Send`, and the new
 order of each `Replace` (`newId`). Every response refers to the order id of the request it
@@ -408,7 +415,7 @@ feed, with no gap or race between the two.
 
 **Open orders** are the orders whose `OrderStatus` is not in a final state. A client builds the set
 by watching `*.orderStatus.>` for its account: it adds an order on `ACK`, and removes it on
-`REJECTED`, `CANCELLED` or `FILLED`. `TestEMSClient` does exactly this.
+`REJECTED`, `CANCELLED`, `REPLACED` or `FILLED`. `TestEMSClient` does exactly this.
 
 **Trade history** is a watch or a key listing on `*.match.>` for the account. For history older
 than the bucket TTL, a separate service can copy matches into a database or an S3 bucket for
