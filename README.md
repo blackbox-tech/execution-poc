@@ -2,15 +2,10 @@
 
 Paul Scruby 2026-12-14 **Strictly Confidential**
 
-This is a proof-of-concept repository to define the potential interfaces for trade execution
-within a trading firm. It can deliver scalable sub-millisecond performance with a robust
-microservice architecture, using proven technology, that can be deployed in the cloud. It is
-therefore not suited to high-frequency trading (HFT) applications, which require lower latency
-using proprietary frameworks and specialized hardware.
-
-The purpose of this project is to define the initial messages between trading services before
-the services themselves are built. Services written in Python, TypeScript and Java can exchange
-these messages over NATS JetStream, encoded as BSON.
+This is a proof-of-concept repository to define the potential interfaces for trade execution within
+a trading firm. The purpose of this project is to define the initial messages between trading
+services before the services themselves are built. Services written in Python, C++, TypeScript and
+Java can exchange these messages over NATS JetStream, encoded as BSON.
 
 ### Why the interface is separated from the implementation
 
@@ -27,6 +22,26 @@ any service's implementation or programming language. This has several benefits:
   a Java service all exchange the same messages.
 - **Changes are explicit.** Changing a message means changing the contract, with a new version
   number (see [Versioning](#versioning)), rather than a side effect of changing one service's code.
+
+### Decoupling the services from the transport
+
+By design the transport layer is decoupled from the services. An EMS or tactic service only
+processes message records, such as `Send` and `OrderStatus`, as they arrive asynchronously. How
+they arrived is not its concern.
+
+This POC is designed to demonstrate a solution for **distributed** services, which connect on
+different machines over NATS with sub-millisecond performance, using a proven technology that can
+be deployed in the cloud.
+
+However, a benefit of the transport decoupling is that the same components can be glued together in
+other configurations if the needs of the business change, with minimal boilerplate and without
+changing their interfaces. For example:
+
+- **In-process.** To lower latency, market data, tactic and EMS can run in one process. An adapter
+  passes each record directly to the next component's callback, and a background thread publishes it
+  to NATS so other applications can observe it.
+- **Simulation.** The same tactic can run against a simulated exchange, by passing a time-series of
+  records to the components, with no change to its code.
 
 ### Open, language-agnostic standards
 
@@ -316,18 +331,19 @@ services, not EMS services, manage the positions of parent orders. However, a cl
 initial position when they create a new parent order in order to sync with their portfolio if
 they wish.
 
-In addition to submitting parent orders by GUIs, the typical use case of a tactic service is for
-a portfolio optimizer to periodically generate a trade plan that is sent to the tactic service.
-The parent order is designed to be adjusted as the tactic service executes it, safely "moving the
-goal posts" as it trades according to the changing needs of the client's model because the
-current position will always lie between beginPos and endPos.
+In addition to submitting parent orders by GUIs, the typical use case of a tactic service is for a
+portfolio optimizer to periodically generate a trade plan that is sent to the tactic service. The
+parent order is designed to be adjusted as the tactic service executes it, safely "moving the goal
+posts" as it trades according to the changing needs of the client's model, because trading stops if
+the current position is no longer between `beginPos` and `endPos`.
 
 ## 3. NATS
 
 ### How the messages are stored
 
-Each direction of each interface is a NATS JetStream **key-value (KV) bucket** with a single
-writer. The message's `key()` is the KV key and its `serialize()` output is the value.
+Each direction of each interface is a NATS JetStream **key-value (KV) bucket**, written by only one
+side of the interface. The message's `key()` is the KV key and its `serialize()` output is the
+value.
 
 | Bucket (example name) | Written by | Read by |
 |---|---|---|
@@ -336,9 +352,9 @@ writer. The message's `key()` is the KV key and its `serialize()` output is the 
 | `tactic-requests` | clients and GUIs | tactic services |
 | `tactic-responses` | tactic services | clients and GUIs |
 
-Requests and responses are in separate buckets so that each has one writer. An EMS service can't
-create an order by mistake, because it never writes to `ems-requests`. A client can't fake a fill,
-because it never writes to `ems-responses`. NATS permissions can enforce this (see
+Requests and responses are in separate buckets, so that only one side writes to each. An EMS
+service can't create an order by mistake, because it never writes to `ems-requests`. A client can't
+fake a fill, because it never writes to `ems-responses`. NATS permissions can enforce this (see
 [Configuring NATS for different use cases](#configuring-nats-for-different-use-cases)).
 
 A KV bucket keeps the latest value of every key. Each order has one status key and each trade has
@@ -481,8 +497,8 @@ traffic). These servers host only NATS, not the applications that use it. If low
 throughput is needed, the servers can be swapped one at a time for instance types with faster
 networking, such as `C8gn`, or more memory, such as `R8g`, while the cluster keeps running.
 
-**Access control.** Permissions enforce the rule that each bucket has one writer. A KV key is
-written to the NATS subject `$KV.{bucket}.{key}`, so a client that is only allowed to publish to
+**Access control.** Permissions can enforce which side writes to each bucket. A KV key is written
+to the NATS subject `$KV.{bucket}.{key}`, so a client that is only allowed to publish to
 `$KV.ems-requests.{gateway}.{account}.>` can send orders for its own account, but can't write to
 another account or to `ems-responses`.
 
